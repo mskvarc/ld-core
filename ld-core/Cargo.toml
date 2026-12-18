@@ -25,7 +25,7 @@ derive_more = { version = "2.1.1", features = ["debug"] }
 iri-rs = { version = "4.0.0", features = ["static"] }
 jstrict = { version = "0.16.1", features = ["canonicalize"] }
 ld-core-derive = { workspace = true, optional = true }
-rdfx = "0.25.0"
+rdfx = "0.26.0"
 rpds = "1.2.1"
 serde = { version = "1.0.229", features = ["derive"], optional = true }
 thiserror = "2.0.21"
