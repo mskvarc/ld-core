@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.9.0] - 2026-12-24
+
+### 🐛 Bug Fixes
+- accept negative zero in unsigned integer fields
+
+### 🚀 Features
+- move to xsd-rs 0.12 ⚠️ **BREAKING**
+
+### 🧹 Chores
+- `deps` — update dependencies
+- bump version
+
 ## [v0.8.0] - 2026-12-18
 
 ### 🧹 Chores
