@@ -29,7 +29,7 @@ macro_rules! deserialize_datatype {
 							rdfx::CowLiteralType::Any(ty) => {
 								let ty_iri = ty.as_iri();
 								if ty_iri.as_str() == xsd_rs::$iri.as_str() {
-									return match l.value.parse() {
+									return match xsd_rs::ParseXsd::parse_xsd(&l.value) {
 										Ok(value) => Ok(value),
 										Err(_) => Err(FromLinkedDataError::InvalidLiteral(
 											context.into_iris(interpretation)
@@ -111,3 +111,89 @@ deserialize_datatype!(
 	String: XSD_STRING,
 	xsd_rs::DateTime: XSD_DATE_TIME
 );
+
+#[cfg(test)]
+mod test {
+	use std::{borrow::Cow, iter, option};
+
+	use iri_rs::{Iri, IriBuf};
+	use rdfx::{CowLiteral, Datatype, Literal, LiteralRef, dataset::IndexedBTreeDataset};
+
+	use super::*;
+
+	/// Interpretation in which every resource denotes the same literal.
+	struct OneLiteral(Literal);
+
+	impl Interpretation for OneLiteral {
+		type Resource = usize;
+
+		fn iri(&self, _iri: Iri<&str>) -> Option<usize> {
+			None
+		}
+
+		fn literal<'a>(&self, _literal: impl Into<LiteralRef<'a>>) -> Option<usize> {
+			None
+		}
+	}
+
+	impl ReverseInterpretation for OneLiteral {
+		type Iris<'a> = iter::Empty<Cow<'a, IriBuf>>;
+		type Literals<'a> = option::IntoIter<CowLiteral<'a>>;
+
+		fn iris_of<'a>(&'a self, _resource: &'a usize) -> Self::Iris<'a> {
+			iter::empty()
+		}
+
+		fn literals_of<'a>(&'a self, _resource: &'a usize) -> Self::Literals<'a> {
+			Some(self.0.as_cow()).into_iter()
+		}
+	}
+
+	fn read<T: LinkedDataDeserializeSubject<OneLiteral>>(
+		value: &str,
+		ty: Iri<&'static str>,
+	) -> Result<T, FromLinkedDataError> {
+		let interpretation = OneLiteral(Literal::new(value, Datatype::new(ty.into()).unwrap()));
+		T::deserialize_subject(&interpretation, &IndexedBTreeDataset::new(), None, &0)
+	}
+
+	macro_rules! check_integers {
+		($($ty:ident : $iri:ident),*) => {
+			$(
+				for zero in ["0", "+0", "-0", "-00"] {
+					assert_eq!(read::<$ty>(zero, xsd_rs::$iri).unwrap(), 0, "{zero}");
+				}
+
+				for n in [$ty::MIN, $ty::MAX] {
+					assert_eq!(read::<$ty>(&n.to_string(), xsd_rs::$iri).unwrap(), n);
+				}
+
+				let too_large = (i128::from($ty::MAX) + 1).to_string();
+				let too_small = (i128::from($ty::MIN) - 1).to_string();
+				for invalid in ["", "-", "1.0", " 1", &too_large, &too_small] {
+					assert!(
+						matches!(
+							read::<$ty>(invalid, xsd_rs::$iri),
+							Err(FromLinkedDataError::InvalidLiteral(_))
+						),
+						"{invalid:?}"
+					);
+				}
+			)*
+		};
+	}
+
+	#[test]
+	fn integers_follow_the_xsd_lexical_space() {
+		check_integers!(
+			u8: XSD_UNSIGNED_BYTE,
+			u16: XSD_UNSIGNED_SHORT,
+			u32: XSD_UNSIGNED_INT,
+			u64: XSD_UNSIGNED_LONG,
+			i8: XSD_BYTE,
+			i16: XSD_SHORT,
+			i32: XSD_INT,
+			i64: XSD_LONG
+		);
+	}
+}
